@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Gold Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm trading-desk instrument, precise, no fuss.
+   IDEA: a live ticker screen: one price, one chart, everything else quiet.
+   PICTURE: the green price line in the chosen currency, USD on the opposite axis.
+   COLOUR and TYPE: deep green ground, green chart, a thin gold accent; Inter Tight + Inter.
+   LAYOUT: price and search on top, chart full width, last-20 table below. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f8f4,#07130d);--panel:light-dark(#ffffff,#0d1f16);--ink:light-dark(#0b1d13,#e9f5ec);
+  --mute:light-dark(#4f6b5a,#8fb39c);--line:light-dark(#d5e4d9,#1b3527);--green:light-dark(#12924a,#2fd67a);
+  --green2:light-dark(#0b6b35,#7ff0b0);--gold:light-dark(#9a7414,#e2b84b);--red:light-dark(#b42318,#ff8a7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px)}
+h1{font:700 clamp(28px,4vw,44px)/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 6px;text-wrap:balance}
+.status{display:flex;gap:8px;align-items:center;color:var(--mute);font-size:14px;flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none}
+.dot.live{animation:pulse 1.2s ease-out}
+.dot.err{background:var(--red)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 60%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+@media(prefers-reduced-motion:reduce){.dot.live{animation:none}}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;margin:24px 0 18px;align-items:end}
+.big{font:300 clamp(40px,7vw,76px)/1 "Inter Tight",Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{color:var(--mute);font-size:15px;margin-top:8px}
+.chg{font-weight:600;white-space:nowrap}.up{color:var(--green)}.down{color:var(--red)}
+.usd{color:var(--gold);font-weight:600;white-space:nowrap}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+.search{position:relative}
+input{width:100%;font:16px Inter,sans-serif;padding:12px 14px;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+input:focus,button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.list{position:absolute;left:0;right:0;top:100%;margin-top:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;max-height:300px;overflow-y:auto;z-index:5;box-shadow:0 12px 30px rgb(0 0 0/.18)}
+.list[hidden]{display:none}
+.list button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;border:0;background:none;color:var(--ink);font:15px Inter,sans-serif;padding:11px 14px;min-height:44px;cursor:pointer}
+.list button:hover,.list button.on{background:color-mix(in srgb,var(--green) 14%,transparent)}
+.list b{font-weight:600;flex:none}.list span{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px Inter,sans-serif;border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer}
+.chip.on{background:var(--green);border-color:var(--green);color:light-dark(#fff,#04110a)}
+.every{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--mute);white-space:nowrap}
+select{font:500 15px Inter,sans-serif;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.chead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.chead h2{font:600 17px Inter,sans-serif;margin:0}
+.fig{position:relative;min-height:360px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;transform:translate(-50%,-115%)}
+.tip[hidden]{display:none}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;text-align:center;padding:20px}
+h3{font:600 17px Inter,sans-serif;margin:28px 0 10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:500}th:first-child,td:first-child{text-align:left}
+footer{color:var(--mute);font-size:13px;margin-top:28px;line-height:1.6}
+footer a{color:var(--green)}
+@media(max-width:700px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.fig{min-height:290px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Gold price, live in any currency</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="status">Connecting…</span></div>
+
+  <div class="top">
+    <div>
+      <div class="big" id="big">–</div>
+      <div class="sub"><span id="perUnit">per troy ounce</span> · <span class="chg" id="chg"></span> since tracking began · <span class="usd" id="usd"></span></div>
+    </div>
+    <div>
+      <label for="q">Search a currency (code, name or country)</label>
+      <div class="search">
+        <input id="q" type="search" autocomplete="off" placeholder="e.g. EUR, yen, Brazil" role="combobox" aria-expanded="false" aria-controls="list">
+        <div class="list" id="list" role="listbox" hidden></div>
+      </div>
+      <div class="row" id="quick"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="chead">
+      <h2 id="ctitle">Gold in EUR, last 20 updates</h2>
+      <label class="every">Update every
+        <select id="every">
+          <option value="1000">1 second</option>
+          <option value="2000">2 seconds</option>
+          <option value="3000">3 seconds</option>
+          <option value="5000">5 seconds</option>
+          <option value="10000">10 seconds</option>
+          <option value="30000">30 seconds</option>
+          <option value="60000">1 minute</option>
+          <option value="300000">5 minutes</option>
+        </select>
+      </label>
+      <div class="row" id="units" style="margin:0">
+        <button class="chip on" data-u="oz">Ounce</button>
+        <button class="chip" data-u="g">Gram</button>
+        <button class="chip" data-u="kg">Kilogram</button>
+      </div>
+    </div>
+    <div class="fig" id="fig"><svg id="svg" aria-label="Gold price chart"></svg><div class="tip" id="tip" hidden></div></div>
+  </div>
+
+  <h3>Last 20 updates</h3>
+  <div class="scroll"><table><thead><tr><th>Time</th><th id="thCur">EUR</th><th>USD</th><th>Change</th></tr></thead><tbody id="tbody"></tbody></table></div>
+
+  <footer>
+    The page asks for a new gold price at the interval you choose above the chart (3 seconds unless you change it) and keeps the last 20 in memory. Reloading the page clears them.
+    Gold spot price (USD per troy ounce) from <a href="https://gold-api.com" target="_blank" rel="noopener">gold-api.com</a>.
+    <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a>: these currency rates update once a day, so moves on the chart come from the gold price, not the exchange rate.
+    <span id="fxInfo"></span>
+  </footer>
+</div>
+
+<script>
+{
+let pollMs = 3000, timer = null;
+const MAX = 20, OZ_G = 31.1034768;
+const GOLD_URL = 'https://api.gold-api.com/price/XAU';
+const FX_URL = 'https://open.er-api.com/v6/latest/USD';
+const SKIP = new Set(['XAU','XAG','XPT','XPD']);
+const QUICK = ['USD','EUR','GBP','JPY','CNY','INR','CHF','AED','TRY','RUB'];
+const COUNTRY = {USD:'United States America',EUR:'Europe Eurozone Germany France Italy Spain Cyprus Greece',GBP:'United Kingdom Britain England',JPY:'Japan yen',CNY:'China yuan renminbi',INR:'India rupee',CHF:'Switzerland franc',AED:'UAE Emirates Dubai dirham',TRY:'Turkey lira',RUB:'Russia ruble',BRL:'Brazil real',CAD:'Canada',AUD:'Australia',MXN:'Mexico peso',KRW:'Korea won',SAR:'Saudi Arabia riyal',ZAR:'South Africa rand',EGP:'Egypt pound',NGN:'Nigeria naira',PKR:'Pakistan rupee',ILS:'Israel shekel',SEK:'Sweden krona',NOK:'Norway krone',DKK:'Denmark krone',PLN:'Poland zloty',HKD:'Hong Kong',SGD:'Singapore',THB:'Thailand baht',IDR:'Indonesia rupiah',PHP:'Philippines peso',VND:'Vietnam dong',ARS:'Argentina peso',NZD:'New Zealand'};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let dn = null; try { dn = new Intl.DisplayNames(['en'], {type:'currency'}); } catch (e) {}
+const nameOf = c => { try { return dn ? dn.of(c) : c; } catch (e) { return c; } };
+
+let rates = null, cur = 'EUR', unit = 'oz', hist = [], fails = 0, hi = -1;
+try { const s = localStorage.getItem('goldCur'); if (s) cur = s; } catch (e) {}
+try { const p = Number(localStorage.getItem('goldEvery')); if (p >= 1000) pollMs = p; } catch (e) {}
+const everyText = () => pollMs < 60000 ? (pollMs / 1000) + ' s' : (pollMs / 60000) + ' min';
+
+const unitF = () => unit === 'oz' ? 1 : unit === 'g' ? 1 / OZ_G : 1000 / OZ_G;
+const unitName = () => unit === 'oz' ? 'per troy ounce' : unit === 'g' ? 'per gram' : 'per kilogram';
+const rate = () => (rates && rates[cur]) || (cur === 'USD' ? 1 : null);
+function money(v, c, compact) {
+  const o = {style:'currency', currency:c};
+  if (compact && Math.abs(v) >= 1e5) { o.notation = 'compact'; o.maximumFractionDigits = 2; }
+  else o.maximumFractionDigits = Math.abs(v) < 10 ? 4 : 2;
+  try { return new Intl.NumberFormat('en', o).format(v); } catch (e) { return v.toFixed(2) + ' ' + c; }
+}
+const tstr = d => d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+
+function setStatus(txt, err) { $('status').textContent = txt; $('dot').classList.toggle('err', !!err); }
+
+async function loadRates() {
+  try {
+    const r = await fetch(FX_URL, {cache:'no-store'});
+    const j = await r.json();
+    if (j.result !== 'success' || !j.rates) throw new Error('bad');
+    rates = j.rates;
+    $('fxInfo').textContent = 'Rates last updated ' + (j.time_last_update_utc || '') + '.';
+    if (!rates[cur]) cur = 'EUR';
+    buildQuick(); render();
+  } catch (e) {
+    $('fxInfo').textContent = 'Currency rates could not be loaded; retrying in 30 seconds.';
+    setTimeout(loadRates, 30000);
+  }
+}
+
+async function poll() {
+  try {
+    const r = await fetch(GOLD_URL, {cache:'no-store'});
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    const p = Number(j.price);
+    if (!isFinite(p) || p <= 0) throw new Error('bad price');
+    hist.push({t:new Date(), usd:p});
+    if (hist.length > MAX) hist.shift();
+    fails = 0;
+    setStatus('Live · updates every ' + everyText() + ' · last update ' + tstr(hist[hist.length-1].t));
+    const d = $('dot'); d.classList.remove('live'); void d.offsetWidth; d.classList.add('live');
+    render();
+  } catch (e) {
+    fails++;
+    setStatus('Could not reach the gold price source (' + fails + ' tries). Retrying…', true);
+  }
+  clearTimeout(timer);
+  timer = setTimeout(poll, fails ? Math.max(pollMs, Math.min(pollMs * (fails + 1), 30000)) : pollMs);
+}
+
+function codes() {
+  const list = rates ? Object.keys(rates) : QUICK;
+  return list.filter(c => !SKIP.has(c)).sort();
+}
+
+function buildQuick() {
+  $('quick').innerHTML = QUICK.filter(c => !rates || rates[c]).map(c =>
+    `<button class="chip${c === cur ? ' on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+}
+
+function showList(q) {
+  q = q.trim().toLowerCase();
+  const m = codes().filter(c => !q || c.toLowerCase().includes(q) || nameOf(c).toLowerCase().includes(q) || (COUNTRY[c] || '').toLowerCase().includes(q)).slice(0, 40);
+  hi = m.length ? 0 : -1;
+  $('list').innerHTML = m.length ? m.map((c, i) =>
+    `<button role="option" data-c="${esc(c)}" class="${i === 0 ? 'on' : ''}"><b>${esc(c)}</b><span>${esc(nameOf(c))}</span></button>`).join('')
+    : '<div style="padding:12px 14px;color:var(--mute)">No currency matches that.</div>';
+  $('list').hidden = false; $('q').setAttribute('aria-expanded', 'true');
+}
+function hideList() { $('list').hidden = true; $('q').setAttribute('aria-expanded', 'false'); }
+
+function pick(c) {
+  if (!c) return;
+  cur = c;
+  try { localStorage.setItem('goldCur', c); } catch (e) {}
+  $('q').value = ''; hideList(); buildQuick(); render();
+}
+
+function render() {
+  const rt = rate(), f = unitF(), last = hist[hist.length - 1];
+  $('ctitle').textContent = 'Gold in ' + cur + ' (' + nameOf(cur) + '), last ' + MAX + ' updates';
+  $('thCur').textContent = cur;
+  $('perUnit').textContent = unitName() + ' · ' + nameOf(cur);
+  if (!last || !rt) { $('big').textContent = '–'; draw(); return; }
+  const v = last.usd * rt * f;
+  $('big').textContent = money(v, cur);
+  $('usd').textContent = money(last.usd * f, 'USD') + ' in USD';
+  const first = hist[0].usd, ch = (last.usd - first) / first * 100;
+  $('chg').textContent = (ch >= 0 ? '+' : '') + ch.toFixed(3) + '%';
+  $('chg').className = 'chg ' + (ch > 0 ? 'up' : ch < 0 ? 'down' : '');
+  $('tbody').innerHTML = hist.slice().reverse().map((h, i, a) => {
+    const prev = a[i + 1], d = prev ? h.usd - prev.usd : 0;
+    const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
+    return `<tr><td>${esc(tstr(h.t))}</td><td>${esc(money(h.usd * rt * f, cur))}</td><td>${esc(money(h.usd * f, 'USD'))}</td><td class="${cls}">${prev ? esc((d >= 0 ? '+' : '') + (d * f).toFixed(f < 1 ? 4 : 2)) : '–'}</td></tr>`;
+  }).join('');
+  draw();
+}
+
+const svg = $('svg');
+let pts = [];
+function draw() {
+  const W = svg.clientWidth, H = svg.clientHeight, rt = rate(), f = unitF();
+  if (!hist.length || !rt || !W) { svg.innerHTML = ''; return; }
+  const narrow = W < 520;
+  const L = narrow ? 58 : 84, R = narrow ? 12 : 84, T = 18, B = 30;
+  const vals = hist.map(h => h.usd * rt * f);
+  let lo = Math.min(...vals), hiV = Math.max(...vals);
+  const padV = (hiV - lo) * 0.15 || Math.abs(hiV) * 0.0005 || 1;
+  lo -= padV; hiV += padV;
+  const x = i => L + (MAX > 1 ? i * (W - L - R) / (MAX - 1) : 0);
+  const y = v => T + (hiV - v) / (hiV - lo) * (H - T - B);
+  pts = vals.map((v, i) => [x(i), y(v), v, hist[i]]);
+  let g = '<defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--green)" stop-opacity=".35"/><stop offset="1" stop-color="var(--green)" stop-opacity="0"/></linearGradient></defs>';
+  const ticks = 4;
+  for (let k = 0; k <= ticks; k++) {
+    const v = lo + (hiV - lo) * k / ticks, yy = y(v);
+    g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/>`;
+    g += `<text x="${L - 8}" y="${yy + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${esc(money(v, cur, true))}</text>`;
+    if (!narrow && cur !== 'USD') g += `<text x="${W - R + 8}" y="${yy + 4}" font-size="12" fill="var(--gold)">${esc(money(v / rt, 'USD', true))}</text>`;
+  }
+  if (!narrow && cur !== 'USD') g += `<text x="${W - R + 8}" y="12" font-size="11" fill="var(--gold)">USD</text>`;
+  g += `<text x="${L - 8}" y="12" text-anchor="end" font-size="11" fill="var(--mute)">${esc(cur)}</text>`;
+  const step = narrow ? 6 : 3;
+  pts.forEach((p, i) => { if (i % step === 0 || i === pts.length - 1) g += `<text x="${p[0]}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--mute)">${esc(tstr(p[3].t))}</text>`; });
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+  if (pts.length > 1) g += `<path d="${line}L${pts[pts.length-1][0]} ${H - B}L${pts[0][0]} ${H - B}Z" fill="url(#ga)"/>`;
+  g += `<path d="${line}" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach((p, i) => g += `<circle cx="${p[0]}" cy="${p[1]}" r="${i === pts.length - 1 ? 5 : 3}" fill="${i === pts.length - 1 ? 'var(--green2)' : 'var(--green)'}"/>`);
+  g += `<rect id="hit" x="${L}" y="${T}" width="${Math.max(0, W - L - R)}" height="${Math.max(0, H - T - B)}" fill="transparent"/>`;
+  svg.innerHTML = g;
+}
+const ro = new ResizeObserver(draw); ro.observe(svg);
+
+svg.addEventListener('pointermove', e => {
+  if (!pts.length) return;
+  const r = svg.getBoundingClientRect(), mx = e.clientX - r.left;
+  let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - mx) < Math.abs(best[0] - mx)) best = p;
+  const t = $('tip'); t.hidden = false;
+  t.textContent = tstr(best[3].t) + ' · ' + money(best[2], cur) + (cur !== 'USD' ? ' · ' + money(best[3].usd * unitF(), 'USD') : '');
+  t.style.left = Math.min(Math.max(best[0], 90), r.width - 90) + 'px'; t.style.top = best[1] + 'px';
+});
+svg.addEventListener('pointerleave', () => { $('tip').hidden = true; });
+
+$('q').addEventListener('input', e => showList(e.target.value));
+$('q').addEventListener('focus', e => showList(e.target.value));
+$('q').addEventListener('keydown', e => {
+  const btns = [...$('list').querySelectorAll('button')];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); if (!btns.length) return;
+    hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length;
+    btns.forEach((b, i) => b.classList.toggle('on', i === hi)); btns[hi].scrollIntoView({block:'nearest'});
+  } else if (e.key === 'Enter') { e.preventDefault(); if (btns[hi]) pick(btns[hi].dataset.c); }
+  else if (e.key === 'Escape') hideList();
+});
+$('list').addEventListener('mousedown', e => e.preventDefault());
+$('list').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(b.dataset.c); });
+$('q').addEventListener('blur', () => setTimeout(hideList, 100));
+$('quick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(b.dataset.c); });
+$('units').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  unit = b.dataset.u;
+  [...$('units').children].forEach(x => x.classList.toggle('on', x === b));
+  render();
+});
+
+const sel = $('every');
+if (![...sel.options].some(o => Number(o.value) === pollMs)) pollMs = 3000;
+sel.value = String(pollMs);
+sel.addEventListener('change', () => {
+  pollMs = Number(sel.value) || 3000;
+  try { localStorage.setItem('goldEvery', String(pollMs)); } catch (e) {}
+  if (hist.length) setStatus('Live · updates every ' + everyText() + ' · last update ' + tstr(hist[hist.length-1].t));
+  clearTimeout(timer); timer = setTimeout(poll, pollMs);
+});
+
+buildQuick(); render();
+loadRates(); setInterval(loadRates, 3600000);
+poll();
+}
+</script>
+</body>
+</html>
